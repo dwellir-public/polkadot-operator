@@ -250,3 +250,22 @@ def test_status_and_metadata_calls_bound_their_http_timeout(monkeypatch, call, r
     monkeypatch.setattr(polkadot_rpc_wrapper.requests, "post", post)
     call(PolkadotRpcWrapper("9933"))
     assert timeouts == [polkadot_rpc_wrapper.RPC_TIMEOUT]
+
+
+def _post_returning(body):
+    def post(*args, **kwargs):
+        return type("Response", (), {"raise_for_status": lambda self: None, "json": lambda self: body})()
+
+    return post
+
+
+@pytest.mark.parametrize("name", ["is_syncing", "get_version", "get_block_height", "get_genesis_hash"])
+def test_status_and_metadata_calls_raise_on_rpc_error(monkeypatch, name):
+    monkeypatch.setattr(polkadot_rpc_wrapper.requests, "post", _post_returning({"error": {"message": "boom"}}))
+    with pytest.raises(ValueError, match="boom"):
+        getattr(PolkadotRpcWrapper("9933"), name)()
+
+
+def test_system_peers_returns_error_message_instead_of_raising(monkeypatch):
+    monkeypatch.setattr(polkadot_rpc_wrapper.requests, "post", _post_returning({"error": {"message": "RPC call is unsafe"}}))
+    assert PolkadotRpcWrapper("9933").get_system_peers() == (["RPC call is unsafe"], False)
