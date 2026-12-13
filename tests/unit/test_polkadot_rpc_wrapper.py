@@ -227,3 +227,26 @@ def test_insert_key_redacts_mnemonic_echoed_in_rpc_error(monkeypatch):
     monkeypatch.setattr(polkadot_rpc_wrapper.requests, "post", post)
     with pytest.raises(ValueError, match="Invalid seed: <redacted>"):
         PolkadotRpcWrapper("9933").insert_key("secret mnemonic", "0x01")
+
+
+@pytest.mark.parametrize(
+    "call,result",
+    [
+        (lambda w: w.is_syncing(), {"isSyncing": False}),
+        (lambda w: w.get_version(), "1.2.3-abc"),
+        (lambda w: w.get_block_height(), {"number": "0x10"}),
+        (lambda w: w.get_genesis_hash(), "0x00"),
+        (lambda w: w.get_system_peers(), []),
+    ],
+)
+def test_status_and_metadata_calls_bound_their_http_timeout(monkeypatch, call, result):
+    # An unbounded call to a jammed node hangs update-status and every queued action.
+    timeouts = []
+
+    def post(*args, timeout, **kwargs):
+        timeouts.append(timeout)
+        return type("Response", (), {"raise_for_status": lambda self: None, "json": lambda self: {"result": result}})()
+
+    monkeypatch.setattr(polkadot_rpc_wrapper.requests, "post", post)
+    call(PolkadotRpcWrapper("9933"))
+    assert timeouts == [polkadot_rpc_wrapper.RPC_TIMEOUT]

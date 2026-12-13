@@ -603,3 +603,21 @@ def test_start_validating_rejects_empty_mnemonic_before_calling_node():
         wrapper.assert_not_called()
     assert not results
     assert "nonempty 'mnemonic'" in errors[0]
+
+
+def test_update_status_survives_rpc_read_timeout():
+    charm = SimpleNamespace(
+        _workload=SimpleNamespace(is_service_running=lambda: True),
+        config={},
+        rpc_urls=lambda: [],
+        unit=SimpleNamespace(status=None),
+    )
+    with (
+        patch("charm.time.sleep"),
+        patch("charm.ServiceArgs", return_value=SimpleNamespace(rpc_port="9933", is_validator=False)),
+        patch("charm.PolkadotRpcWrapper") as wrapper,
+    ):
+        wrapper.return_value.is_syncing.side_effect = Timeout("read timed out")
+        PolkadotCharm.update_status(charm, connection_attempts=2)
+
+    assert charm.unit.status.message == "Service running but not responding to HTTP"

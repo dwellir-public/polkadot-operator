@@ -15,6 +15,9 @@ from substrateinterface.utils.ss58 import ss58_decode
 
 from session_keys import SessionKeyCodec
 
+# Seconds; a jammed node must not hang hooks, which would block queued actions.
+RPC_TIMEOUT = 30
+
 
 class PolkadotRpcWrapper:
     def __init__(self, port):
@@ -28,7 +31,7 @@ class PolkadotRpcWrapper:
             self.__server_address,
             headers=self.__headers,
             data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or []}),
-            timeout=30,
+            timeout=RPC_TIMEOUT,
         )
         response.raise_for_status()
         result = response.json()
@@ -55,50 +58,21 @@ class PolkadotRpcWrapper:
         result = self._rpc("author_rotateKeysWithOwner", [owner_public_key])
         return result["keys"], result["proof"]
 
-    def is_syncing(self) -> str:
-        """
-        Checks if polkadot service is still syncing.
-        Should return False when node is done syncing and ready to use as a validator.
-        (E.g. is_syncing() -> True)
-        :return: boolean
-        """
-        data = '{"id":1, "jsonrpc":"2.0", "method": "system_health", "params": []}'
-        response = requests.post(url=self.__server_address, headers=self.__headers, data=data)
-        response_json = json.loads(response.text)
-        return response_json["result"]["isSyncing"]
+    def is_syncing(self) -> bool:
+        """Report whether the node is still syncing."""
+        return self._rpc("system_health")["isSyncing"]
 
     def get_version(self) -> str:
-        """
-        Checks which version polkadot service is running (E.g. get_version() -> '0.9.3')
-        :return: string
-        """
-        data = '{"id":1, "jsonrpc":"2.0", "method": "system_version", "params": []}'
-        response = requests.post(url=self.__server_address, headers=self.__headers, data=data, timeout=None)
-        response_json = json.loads(response.text)
-        result = response_json["result"]
-        version_number = re.search(r"([\d.]+)", result).group(1)
-        return version_number
+        """Return the numeric client version, e.g. '0.9.3'."""
+        return re.search(r"([\d.]+)", self._rpc("system_version")).group(1)
 
     def get_block_height(self) -> int:
-        """
-        Checks the current block height of this node.
-        :return: string
-        """
-        data = '{"id": 1, "jsonrpc": "2.0", "method": "chain_getHeader", "params": []}'
-        response = requests.post(url=self.__server_address, headers=self.__headers, data=data, timeout=None)
-        response_json = json.loads(response.text)
-        block_height = int(response_json["result"]["number"], 16)
-        return block_height
+        """Return the node's best block number."""
+        return int(self._rpc("chain_getHeader")["number"], 16)
 
     def get_genesis_hash(self) -> str:
-        """
-        Gets the genesis hash of the chain this node is connected to.
-        :return: string
-        """
-        data = '{"jsonrpc": "2.0", "id": 1, "method": "chain_getBlockHash", "params": [0]}'
-        response = requests.post(url=self.__server_address, headers=self.__headers, data=data, timeout=None)
-        response_json = json.loads(response.text)
-        return response_json["result"]
+        """Return the genesis hash of the chain the node follows."""
+        return self._rpc("chain_getBlockHash", [0])
 
     def get_system_peers(self) -> Tuple[list, bool]:
         """
@@ -109,8 +83,8 @@ class PolkadotRpcWrapper:
         :return: Tuple[list, bool]
         """
         data = '{"id": 1, "jsonrpc": "2.0", "method": "system_peers", "params": []}'
-        response = requests.post(url=self.__server_address, headers=self.__headers, data=data, timeout=None)
-        response_json = json.loads(response.text)
+        response = requests.post(url=self.__server_address, headers=self.__headers, data=data, timeout=RPC_TIMEOUT)
+        response_json = response.json()
         if "error" in response_json.keys():
             return [response_json["error"]["message"]], False
         peer_list = response_json["result"]
