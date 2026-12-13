@@ -18,7 +18,6 @@ from charms.dwellir_observability.v0.machine_observability import (
     build_machine_observability_payload,
 )
 from charms.grafana_agent.v0.cos_agent import COSAgentProvider
-from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import RequestException
 from substrateinterface.exceptions import SubstrateRequestException
 from substrateinterface.utils.ss58 import ss58_decode
@@ -473,7 +472,7 @@ class PolkadotCharm(ops.CharmBase):
                     self.unit.set_workload_version(self._get_workload_version())
                     self.collect_upload_metadata()
                     break
-                except RequestsConnectionError as e:
+                except (RequestException, ValueError) as e:
                     logger.warning(e)
                     self.unit.status = ops.MaintenanceStatus("Client not responding to HTTP (attempt {}/{})".format(i + 1, connection_attempts))
             if not isinstance(self.unit.status, ops.ActiveStatus):
@@ -722,9 +721,9 @@ class PolkadotCharm(ops.CharmBase):
                 event.set_results(results={"chain-peer-count": "RPC method error, check if the node has `--rpc-methods unsafe` enabled"})
             else:
                 event.set_results(results={"chain-peer-count": "Error trying to get peer count"})
-        except (RequestsConnectionError, NewConnectionError, MaxRetryError) as e:
+        except (RequestException, ValueError, NewConnectionError, MaxRetryError) as e:
             logger.warning(e)
-            event.set_results(results={"on-chain-info": "Unable to establish HTTP connection to client"})
+            event.set_results(results={"on-chain-info": "Unable to get a response from the client over HTTP"})
 
     def _on_get_node_help_action(self, event: ops.ActionEvent) -> None:
         event.set_results(results={"help-output": self._workload.get_client_binary_help_output()})

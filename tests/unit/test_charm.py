@@ -3,7 +3,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from charms.dwellir_observability.v0.machine_observability import (
@@ -603,3 +603,33 @@ def test_start_validating_rejects_empty_mnemonic_before_calling_node():
         wrapper.assert_not_called()
     assert not results
     assert "nonempty 'mnemonic'" in errors[0]
+
+
+@pytest.mark.parametrize("error", [Timeout("read timed out"), ValueError("system_health failed: boom")])
+def test_update_status_survives_rpc_failure(error):
+    charm = SimpleNamespace(
+        _workload=SimpleNamespace(is_service_running=lambda: True),
+        config={},
+        rpc_urls=lambda: [],
+        unit=SimpleNamespace(status=None),
+    )
+    with (
+        patch("charm.time.sleep"),
+        patch("charm.ServiceArgs", return_value=SimpleNamespace(rpc_port="9933", is_validator=False)),
+        patch("charm.PolkadotRpcWrapper") as wrapper,
+    ):
+        wrapper.return_value.is_syncing.side_effect = error
+        PolkadotCharm.update_status(charm, connection_attempts=2)
+
+    assert charm.unit.status.message == "Service running but not responding to HTTP"
+
+
+def test_get_node_info_reports_unresponsive_client():
+    out = {}
+    event = SimpleNamespace(set_results=lambda results: out.update(results))
+    charm = MagicMock()
+    with patch("charm.ServiceArgs", return_value=SimpleNamespace(rpc_port="9933")), patch("charm.PolkadotRpcWrapper") as wrapper:
+        wrapper.return_value.get_block_height.side_effect = ValueError("chain_getHeader failed: boom")
+        PolkadotCharm._on_get_node_info_action(charm, event)
+
+    assert out["on-chain-info"] == "Unable to get a response from the client over HTTP"
