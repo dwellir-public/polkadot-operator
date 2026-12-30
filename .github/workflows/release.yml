@@ -89,6 +89,34 @@ jobs:
             ./polkadot_ubuntu@24.04-amd64.charm.sha256
           if-no-files-found: error
 
+  build-ubuntu-26:
+    if: github.ref == 'refs/heads/main' && github.repository == 'dwellir-public/polkadot-operator'
+    name: Build charm on ubuntu-26.04
+    needs:
+      - unit-tests
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Charmcraft
+        run: sudo snap install charmcraft --classic --channel latest/stable
+
+      - name: Build charm for ubuntu@26.04:amd64
+        run: sudo charmcraft pack --quiet --destructive-mode --platform ubuntu@26.04:amd64
+
+      - name: Checksum charm artifact
+        run: sha256sum polkadot_ubuntu@26.04-amd64.charm > polkadot_ubuntu@26.04-amd64.charm.sha256
+
+      - name: Upload charm artifact (ubuntu@26.04:amd64)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: charm-ubuntu-26-amd64
+          path: |
+            ./polkadot_ubuntu@26.04-amd64.charm
+            ./polkadot_ubuntu@26.04-amd64.charm.sha256
+          if-no-files-found: error
+
   release:
     if: github.ref == 'refs/heads/main' && github.repository == 'dwellir-public/polkadot-operator'
     name: Release to Charmhub
@@ -96,10 +124,12 @@ jobs:
     needs:
       - build-ubuntu-22
       - build-ubuntu-24
+      - build-ubuntu-26
     runs-on: ubuntu-latest
     outputs:
       rev_ubuntu_22: ${{ steps.upload_ubuntu_22.outputs.revision }}
       rev_ubuntu_24: ${{ steps.upload_ubuntu_24.outputs.revision }}
+      rev_ubuntu_26: ${{ steps.upload_ubuntu_26.outputs.revision }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,6 +145,7 @@ jobs:
         run: |
           sha256sum --check polkadot_ubuntu@22.04-amd64.charm.sha256
           sha256sum --check polkadot_ubuntu@24.04-amd64.charm.sha256
+          sha256sum --check polkadot_ubuntu@26.04-amd64.charm.sha256
 
       - name: Install Charmcraft
         run: sudo snap install charmcraft --classic --channel latest/stable
@@ -155,6 +186,24 @@ jobs:
 
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
 
+      - name: Upload ubuntu@26.04 charm to Charmhub edge
+        id: upload_ubuntu_26
+        env:
+          CHARMCRAFT_AUTH: "${{ secrets.CHARMHUB_TOKEN }}"
+        run: |
+          set -euo pipefail
+
+          output="$(charmcraft upload --format json --release "$RELEASE_CHANNEL" ./polkadot_ubuntu@26.04-amd64.charm)"
+          echo "$output"
+
+          revision="$(python3 -c 'import json, sys; print(json.loads(sys.stdin.read())["revision"])' <<< "$output")"
+          if [[ -z "$revision" ]]; then
+            echo "Failed to parse uploaded revision for ubuntu@26.04 charm" >&2
+            exit 1
+          fi
+
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
   github-release:
     if: github.ref == 'refs/heads/main' && github.repository == 'dwellir-public/polkadot-operator'
     name: Create GitHub release
@@ -178,6 +227,7 @@ jobs:
         run: |
           sha256sum --check polkadot_ubuntu@22.04-amd64.charm.sha256
           sha256sum --check polkadot_ubuntu@24.04-amd64.charm.sha256
+          sha256sum --check polkadot_ubuntu@26.04-amd64.charm.sha256
 
       - name: Build release metadata from Charmhub revisions
         id: release_meta
@@ -187,13 +237,14 @@ jobs:
           channel="$RELEASE_CHANNEL"
           rev22='${{ needs.release.outputs.rev_ubuntu_22 }}'
           rev24='${{ needs.release.outputs.rev_ubuntu_24 }}'
+          rev26='${{ needs.release.outputs.rev_ubuntu_26 }}'
 
-          if [[ -z "$rev22" || -z "$rev24" ]]; then
+          if [[ -z "$rev22" || -z "$rev24" || -z "$rev26" ]]; then
             echo "Missing Charmhub revision outputs from release job" >&2
             exit 1
           fi
 
-          tag="${channel//\//-}-r${rev22}-r${rev24}"
+          tag="${channel//\//-}-r${rev22}-r${rev24}-r${rev26}"
           name="Charm release ${tag}"
 
           {
@@ -204,6 +255,7 @@ jobs:
             echo
             echo "- ubuntu@22.04:amd64 revision: \`${rev22}\`"
             echo "- ubuntu@24.04:amd64 revision: \`${rev24}\`"
+            echo "- ubuntu@26.04:amd64 revision: \`${rev26}\`"
             echo
             echo "Source commit: \`${GITHUB_SHA}\`."
             echo "EOF"
@@ -223,3 +275,5 @@ jobs:
             ./polkadot_ubuntu@22.04-amd64.charm.sha256
             ./polkadot_ubuntu@24.04-amd64.charm
             ./polkadot_ubuntu@24.04-amd64.charm.sha256
+            ./polkadot_ubuntu@26.04-amd64.charm
+            ./polkadot_ubuntu@26.04-amd64.charm.sha256
