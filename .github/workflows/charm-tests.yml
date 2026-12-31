@@ -12,6 +12,13 @@ permissions:
 jobs:
   charm-tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      # The Python versions of the supported Ubuntu bases.
+      matrix:
+        python: ["3.10", "3.12", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -19,13 +26,17 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
 
-      - name: Run charm tests
-        run: make charm-test
+      - name: Check formatting and lint
+        if: matrix.python == '3.12'
+        run: make fmt-test lint-test
+
+      - name: Run unit tests
+        run: make unit-test
 
   charm-pack:
     name: Pack charm (${{ matrix.platform }})
@@ -39,6 +50,8 @@ jobs:
             platform: ubuntu@22.04:amd64
           - runner: ubuntu-24.04
             platform: ubuntu@24.04:amd64
+          - runner: ubuntu-26.04
+            platform: ubuntu@26.04:amd64
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

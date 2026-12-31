@@ -23,10 +23,11 @@ make charm-test
 `make charm-test` applies formatting fixes, then runs lint and unit tests.
 Review any formatting changes before committing.
 
-The Charm Tests workflow runs formatting, lint, and unit tests for pull requests
-and pushes to `main`. It also packs the charm for both supported platforms and
-runs Actionlint against the GitHub workflows. Dependabot checks action versions
-weekly and groups updates into reviewable pull requests.
+The Charm Tests workflow runs unit tests on Python 3.10, 3.12, and 3.14 (formatting
+and lint on 3.12) for pull requests and pushes to `main`. It also packs the charm
+for each supported platform and runs Actionlint against the GitHub workflows.
+Dependabot checks action versions weekly and groups updates into reviewable pull
+requests.
 
 ## Integration testing
 
@@ -52,8 +53,8 @@ Build for the platform used by the target machines:
 make build-charm CHARMCRAFT_ARGS='--platform ubuntu@24.04:amd64'
 ```
 
-The resulting artifact is `polkadot_ubuntu@24.04-amd64.charm`. Ubuntu 22.04 amd64
-is also supported; substitute `22.04` in the platform and artifact name.
+The resulting artifact is `polkadot_ubuntu@24.04-amd64.charm`. Ubuntu 22.04 and 26.04
+amd64 are also supported; substitute the version in the platform and artifact name.
 
 ## Deploy or refresh
 
@@ -100,16 +101,16 @@ multiple releases: GitHub may replace an older pending run with a newer one.
 2. Complete integration verification for the intended changes.
 3. In GitHub Actions, select **Release Charm to Charmhub and GitHub**.
 4. Select **Run workflow**, choose `main`, and start the workflow.
-5. Confirm that both Charmhub uploads and the GitHub release succeed.
+5. Confirm that all Charmhub uploads and the GitHub release succeed.
 
 The release workflow runs formatting, lint, and unit tests, then builds separate
-amd64 charms on Ubuntu 22.04 and 24.04. It generates SHA256 checksums alongside
-the artifacts and verifies both before uploading either to Charmhub. The upload
+amd64 charms on Ubuntu 22.04, 24.04, and 26.04. It generates SHA256 checksums alongside
+the artifacts and verifies all of them before uploading any to Charmhub. The upload
 job uses the `edge` GitHub environment and publishes to the channel defined by
 `RELEASE_CHANNEL` in the workflow (currently `latest/edge`).
 
 The workflow then verifies the artifacts again and creates a GitHub release
-tagged `latest-edge-r<rev22>-r<rev24>`, attaching both charm files and their
+tagged `latest-edge-r<rev22>-r<rev24>-r<rev26>`, attaching the charm files and their
 checksums and recording their Charmhub revisions and source commit.
 
 ### Release environment setup
